@@ -3,7 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://lh3.googleusercontent.com data:; connect-src https://*.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://mytrainingtracker-26b00.firebaseapp.com https://accounts.google.com;">
+
+<!--
+  Content Security Policy.
+
+  Rispetto alla versione precedente sono caduti:
+    · script-src 'unsafe-inline'  — tutto il JS vive in assets/js/*.js
+    · style-src  'unsafe-inline'  — tutto il CSS vive in assets/css/*.css
+    · https://cdnjs.cloudflare.com — Chart.js è servito da vendor/
+
+  `frame-ancestors` non ha effetto in un tag <meta>: la protezione contro il
+  clickjacking arriva dagli header di `_headers` / `netlify.toml`. Il meta tag
+  resta come difesa di riserva se il sito viene servito da un host che non
+  applica header personalizzati.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com data:; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://www.googleapis.com; frame-src https://mytrainingtracker-26b00.firebaseapp.com https://accounts.google.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; manifest-src 'self'">
+
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="BurnTrack — tracker personale di allenamento e peso.">
+<meta name="robots" content="noindex, nofollow">
 
 <!-- PWA / iOS -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,554 +37,26 @@
 <link rel="icon" type="image/png" sizes="512x512" href="burnwalk-icon-512.png">
 
 <title>BurnWalk Tracker</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400;500&family=Bebas+Neue&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg:      #0e0b09;
-    --surface: #161210;
-    --card:    #1d1814;
-    --border:  #2e2420;
-    --lava:    #ff5e1a;
-    --ember:   #ff9040;
-    --fire:    #c63000;
-    --ash:     #7a6860;
-    --text:    #f0e8e2;
-    --muted:   #7a6860;
-    --modal-bg: rgba(5,3,2,0.88);
-  }
-
-  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-
-  html { scroll-behavior:smooth; }
-
-  body {
-    background:var(--bg);
-    color:var(--text);
-    font-family:'Barlow',sans-serif;
-    font-weight:300;
-    min-height:100vh;
-    min-height:100dvh;
-    overflow-x:hidden;
-  }
-
-  body.modal-open { overflow:hidden; }
-
-  body::before {
-    content:'';
-    position:fixed;
-    inset:0;
-    background:
-      radial-gradient(ellipse 600px 300px at 20% 80%,rgba(198,48,0,.07) 0%,transparent 70%),
-      radial-gradient(ellipse 400px 200px at 80% 20%,rgba(255,94,26,.05) 0%,transparent 70%);
-    pointer-events:none;
-    z-index:0;
-  }
-
-  /* ── LOGIN ── */
-  #loginScreen {
-    position:fixed; inset:0; z-index:200;
-    background:var(--bg);
-    display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:32px; padding:24px;
-  }
-  #loginScreen h2 {
-    font-family:'Barlow Condensed',sans-serif;
-    font-weight:900; font-size:clamp(48px,12vw,80px);
-    line-height:.88; text-transform:uppercase; text-align:center;
-  }
-  #loginScreen h2 em { font-style:normal; color:var(--lava); display:block; }
-  #loginScreen p { font-size:14px; color:var(--muted); text-align:center; max-width:320px; line-height:1.6; }
-  .login-quote {
-    font-size:13px; color:var(--ash); max-width:300px;
-    line-height:1.7; font-style:italic;
-    border-left:2px solid var(--lava); padding-left:14px;
-  }
-  .login-quote strong {
-    display:block; font-style:normal; font-size:11px;
-    color:var(--muted); margin-top:6px; letter-spacing:.08em;
-  }
-
-  /* bottone Oggi */
-  .btn-oggi {
-    background:transparent; border:1px solid var(--border); border-radius:8px;
-    color:var(--ash); font-family:'Barlow Condensed',sans-serif;
-    font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
-    padding:0 12px; height:44px; cursor:pointer; touch-action:manipulation;
-    transition:border-color .2s, color .2s; white-space:nowrap; flex-shrink:0;
-  }
-  .btn-oggi:hover { border-color:var(--lava); color:var(--lava); }
-  .btn-oggi.current { border-color:var(--lava); color:var(--lava); background:rgba(255,94,26,.07); }
-
-  /* totali cumulativi */
-  .totals-card {
-    display:grid; grid-template-columns:repeat(3,1fr);
-    gap:10px; margin-bottom:20px;
-    animation:fadeUp .6s .08s ease both;
-  }
-  .total-item {
-    background:var(--card); border:1px solid var(--border);
-    border-radius:12px; padding:16px 12px; text-align:center;
-  }
-  .total-val {
-    font-family:'Barlow Condensed',sans-serif; font-size:26px;
-    font-weight:700; color:var(--lava); line-height:1;
-  }
-  .total-key {
-    font-size:10px; color:var(--muted); text-transform:uppercase;
-    letter-spacing:.1em; margin-top:4px;
-  }
-
-  .btn-google {
-    display:flex; align-items:center; gap:12px;
-    background:var(--lava); color:#fff; border:none; border-radius:12px;
-    font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:17px;
-    letter-spacing:.08em; text-transform:uppercase;
-    padding:16px 32px; cursor:pointer;
-    transition:background .2s,transform .1s;
-    touch-action:manipulation;
-  }
-  .btn-google:hover { background:var(--ember); }
-  .btn-google:active { transform:scale(.97); }
-  .btn-google svg { width:22px; height:22px; flex-shrink:0; }
-
-  /* ── LOADING ── */
-  #loadingScreen {
-    position:fixed; inset:0; z-index:190; background:var(--bg);
-    display:none; align-items:center; justify-content:center;
-    flex-direction:column; gap:16px;
-  }
-  .spinner { width:36px; height:36px; border:3px solid var(--border); border-top-color:var(--lava); border-radius:50%; animation:spin .8s linear infinite; }
-  @keyframes spin { to{transform:rotate(360deg)} }
-  #loadingScreen p { font-size:13px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; }
-
-  /* ── APP WRAP ── */
-  .wrap {
-    position:relative; z-index:1;
-    max-width:680px; margin:0 auto;
-    padding:40px 20px env(safe-area-inset-bottom,20px);
-    padding-bottom:max(80px, calc(env(safe-area-inset-bottom) + 40px));
-    display:none;
-  }
-
-  /* ── USER BAR ── */
-  .user-bar {
-    display:flex; align-items:center; justify-content:space-between;
-    margin-bottom:32px; animation:fadeDown .5s ease both;
-  }
-  .user-info { display:flex; align-items:center; gap:10px; }
-  .user-avatar { width:32px; height:32px; border-radius:50%; border:2px solid var(--lava); object-fit:cover; }
-  .user-name { font-size:13px; color:var(--muted); }
-  .btn-logout {
-    background:transparent; border:1px solid var(--border); border-radius:8px;
-    color:var(--ash); font-family:'Barlow Condensed',sans-serif;
-    font-size:12px; letter-spacing:.1em; text-transform:uppercase;
-    padding:8px 14px; cursor:pointer; touch-action:manipulation;
-    transition:border-color .2s,color .2s;
-    min-height:36px;
-  }
-  .btn-logout:hover { border-color:var(--lava); color:var(--lava); }
-
-  /* ── HEADER ── */
-  header { margin-bottom:32px; animation:fadeDown .6s ease both; }
-  .eyebrow { font-family:'Barlow Condensed',sans-serif; font-size:11px; letter-spacing:.25em; text-transform:uppercase; color:var(--lava); margin-bottom:6px; }
-  h1 { font-family:'Barlow Condensed',sans-serif; font-weight:900; font-size:clamp(48px,12vw,80px); line-height:.88; text-transform:uppercase; color:var(--text); }
-  h1 em { font-style:normal; color:var(--lava); display:block; }
-  .tagline { margin-top:12px; font-size:13px; color:var(--muted); }
-
-  /* ── CARDS ── */
-  .card-label { font-family:'Barlow Condensed',sans-serif; font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--ash); margin-bottom:16px; }
-  .weight-card,.sessions-card,.notes-card {
-    background:var(--card); border:1px solid var(--border);
-    border-radius:16px; padding:24px; margin-bottom:20px;
-  }
-  .weight-card  { animation:fadeUp .6s .1s  ease both; }
-  .sessions-card{ animation:fadeUp .6s .2s  ease both; }
-  .notes-card   { animation:fadeUp .6s .25s ease both; }
-
-  /* ── WEIGHT ── */
-  .weight-row { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; }
-  .weight-input-wrap { display:flex; flex-direction:column; gap:6px; }
-  .weight-input-wrap label { font-size:11px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; }
-  .weight-input {
-    background:var(--surface); border:1px solid var(--border); border-radius:10px;
-    color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:32px;
-    width:110px; padding:10px 14px; outline:none;
-    transition:border-color .2s; -moz-appearance:textfield;
-  }
-  .weight-input:focus { border-color:var(--lava); }
-  .weight-input::-webkit-outer-spin-button,.weight-input::-webkit-inner-spin-button { -webkit-appearance:none; }
-  .weight-unit { font-family:'Barlow Condensed',sans-serif; font-size:18px; color:var(--muted); padding-bottom:12px; }
-
-  .btn-log {
-    background:var(--lava); color:#fff; border:none; border-radius:10px;
-    font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:15px;
-    letter-spacing:.1em; text-transform:uppercase;
-    padding:14px 24px; cursor:pointer; touch-action:manipulation;
-    transition:background .2s,transform .1s; white-space:nowrap;
-    min-height:48px;
-  }
-  .btn-log:hover { background:var(--ember); }
-  .btn-log:active { transform:scale(.97); }
-  .btn-log:disabled { opacity:.6; cursor:not-allowed; }
-
-  .progress-wrap { margin-top:20px; }
-  .prog-labels { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:8px; }
-  .prog-labels span:last-child { color:var(--ember); }
-  .prog-track { background:var(--border); border-radius:100px; height:6px; overflow:hidden; }
-  .prog-fill { height:100%; background:linear-gradient(90deg,var(--fire),var(--lava),var(--ember)); border-radius:100px; transition:width .8s cubic-bezier(.4,0,.2,1); }
-  .prog-pct { text-align:right; font-family:'Barlow Condensed',sans-serif; font-size:13px; color:var(--lava); margin-top:6px; font-weight:600; }
-
-  .history-list { margin-top:16px; display:flex; flex-direction:column; gap:6px; max-height:140px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
-  .history-item { display:flex; justify-content:space-between; align-items:center; background:var(--surface); border-radius:8px; padding:8px 12px; font-size:13px; }
-  .history-item .h-date { color:var(--muted); }
-  .history-item .h-weight { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:18px; color:var(--text); }
-  .history-item .h-delta { font-size:12px; }
-  .h-delta.neg { color:#5dde8a; }
-  .h-delta.pos { color:var(--lava); }
-
-  /* ── REMIND ── */
-  .remind-card {
-    background:rgba(198,48,0,.08); border:1px solid rgba(255,94,26,.2);
-    border-radius:16px; padding:20px 24px; margin-bottom:20px;
-    display:flex; align-items:center; gap:16px;
-    animation:fadeUp .6s .15s ease both;
-  }
-  .remind-icon { font-size:28px; flex-shrink:0; }
-  .remind-body { flex:1; min-width:0; }
-  .remind-title { font-family:'Barlow Condensed',sans-serif; font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--ember); margin-bottom:4px; }
-  .remind-text { font-size:13px; color:var(--muted); line-height:1.5; }
-  .remind-day { font-family:'Barlow Condensed',sans-serif; font-size:28px; font-weight:900; color:var(--lava); text-transform:uppercase; text-align:right; line-height:1; flex-shrink:0; }
-  .remind-day small { display:block; font-size:10px; letter-spacing:.15em; color:var(--ash); font-weight:400; }
-
-  /* ── SESSIONS GRID ── */
-  .week-selector { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
-  .week-selector button {
-    background:var(--surface); border:1px solid var(--border); border-radius:8px;
-    color:var(--text); font-size:18px; width:44px; height:44px;
-    cursor:pointer; touch-action:manipulation; transition:border-color .2s;
-    flex-shrink:0;
-  }
-  .week-selector button:hover { border-color:var(--lava); }
-  .week-label { font-family:'Barlow Condensed',sans-serif; font-size:20px; font-weight:700; text-transform:uppercase; flex:1; }
-
-  .sessions-grid {
-    display:grid;
-    grid-template-columns:repeat(3,1fr);
-    gap:10px;
-  }
-
-  .session-btn {
-    background:var(--surface); border:1px solid var(--border); border-radius:12px;
-    padding:16px 8px; cursor:pointer; text-align:center;
-    transition:border-color .2s, background .2s;
-    position:relative; width:100%;
-    touch-action:manipulation;
-    min-height:80px;
-  }
-  .session-btn:hover { border-color:var(--lava); }
-  .session-btn.done { background:rgba(198,48,0,.12); border-color:var(--lava); }
-  .session-btn.done::after {
-    content:'✓'; position:absolute; top:6px; right:8px;
-    font-size:11px; color:var(--lava); font-weight:700;
-  }
-  .s-day { font-family:'Barlow Condensed',sans-serif; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--ash); margin-bottom:4px; }
-  .s-time { font-family:'Barlow Condensed',sans-serif; font-size:20px; font-weight:700; color:var(--text); margin-bottom:2px; }
-  .s-label { font-size:10px; color:var(--muted); }
-  .session-btn.done .s-time { color:var(--ember); }
-  .s-metrics { display:flex; justify-content:center; gap:3px; margin-top:5px; flex-wrap:wrap; }
-  .s-metric-chip { font-size:9px; color:var(--ember); background:rgba(255,94,26,.1); border-radius:3px; padding:1px 4px; font-family:'Barlow Condensed',sans-serif; font-weight:600; }
-  .s-fase-chip { font-size:9px; font-family:'Barlow Condensed',sans-serif; font-weight:700; border-radius:3px; padding:1px 4px; }
-  .s-fase-chip.f1 { color:#60c8f5; background:rgba(96,200,245,.12); }
-  .s-fase-chip.f2 { color:var(--ember); background:rgba(255,144,64,.12); }
-
-  /* ── WEEK SUMMARY ── */
-  .week-summary { display:flex; gap:10px; margin-top:16px; }
-  .ws-item { flex:1; background:var(--surface); border-radius:10px; padding:12px 8px; text-align:center; }
-  .ws-val { font-family:'Barlow Condensed',sans-serif; font-size:26px; font-weight:700; color:var(--lava); }
-  .ws-key { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; margin-top:2px; }
-
-  /* ── NOTES ── */
-  .notes-textarea {
-    width:100%; background:var(--surface); border:1px solid var(--border); border-radius:10px;
-    color:var(--text); font-family:'Barlow',sans-serif; font-size:14px; font-weight:300;
-    line-height:1.6; padding:12px 14px; resize:none; height:90px; outline:none;
-    transition:border-color .2s; margin-top:12px;
-    -webkit-appearance:none;
-  }
-  .notes-textarea:focus { border-color:var(--lava); }
-  .notes-textarea::placeholder { color:var(--border); }
-
-  /* ── SYNC BAR ── */
-  .sync-bar { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); margin-top:10px; letter-spacing:.08em; }
-  .sync-dot { width:7px; height:7px; border-radius:50%; background:var(--border); flex-shrink:0; transition:background .3s; }
-  .sync-dot.syncing { background:var(--ember); animation:pulse 1s infinite; }
-  .sync-dot.synced  { background:#5dde8a; }
-  .sync-dot.error   { background:var(--lava); }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
-
-  /* ── CHART CARD ── */
-  .chart-card {
-    background:var(--card); border:1px solid var(--border);
-    border-radius:16px; padding:24px; margin-bottom:20px;
-    animation:fadeUp .6s .3s ease both;
-  }
-  .chart-header {
-    display:flex; align-items:flex-start; justify-content:space-between;
-    margin-bottom:16px; flex-wrap:wrap; gap:8px;
-  }
-  .chart-legend {
-    display:flex; gap:12px; flex-wrap:wrap; margin-top:2px;
-  }
-  .chart-legend-item {
-    display:flex; align-items:center; gap:5px;
-    font-size:11px; color:var(--muted); letter-spacing:.04em;
-  }
-  .chart-legend-bar  { width:12px; height:10px; border-radius:2px; flex-shrink:0; }
-  .chart-legend-line { width:16px; height:3px;  border-radius:2px; flex-shrink:0; }
-  .chart-wrap  { position:relative; height:220px; width:100%; }
-  .chart-empty { height:220px; display:flex; align-items:center; justify-content:center;
-    font-size:13px; color:var(--muted); }
-
-  /* ── MODAL OVERLAY ── */
-  #sessionModal {
-    position:fixed; inset:0; z-index:300;
-    background:var(--modal-bg);
-    display:flex; align-items:center; justify-content:center;
-    opacity:0; pointer-events:none;
-    transition:opacity .25s ease;
-    padding:20px;
-  }
-
-  #sessionModal.open {
-    opacity:1;
-    pointer-events:auto;
-  }
-
-  .modal-sheet {
-    background:var(--card);
-    border:1px solid var(--border);
-    border-radius:20px;
-    width:100%;
-    max-width:480px;
-    max-height:88vh;
-    max-height:88dvh;
-    overflow-y:auto;
-    -webkit-overflow-scrolling:touch;
-    transform:scale(0.95) translateY(16px);
-    transition:transform .3s cubic-bezier(.32,0,.67,0);
-  }
-
-  #sessionModal.open .modal-sheet {
-    transform:scale(1) translateY(0);
-    transition:transform .3s cubic-bezier(.22,1,.36,1);
-  }
-
-  /* drag handle rimosso — modal centrato */
-
-  .modal-header {
-    display:flex; align-items:center; justify-content:space-between;
-    padding:16px 20px 12px;
-    border-bottom:1px solid var(--border);
-    position:sticky; top:0;
-    background:var(--card);
-    z-index:1;
-  }
-
-  .modal-title {
-    font-family:'Barlow Condensed',sans-serif;
-    font-weight:700; font-size:18px;
-    text-transform:uppercase; letter-spacing:.06em;
-    color:var(--text);
-  }
-
-  .modal-subtitle {
-    font-size:12px; color:var(--muted); margin-top:2px;
-  }
-
-  .btn-modal-close {
-    background:var(--surface); border:1px solid var(--border); border-radius:8px;
-    color:var(--ash); font-size:18px; line-height:1;
-    width:36px; height:36px; cursor:pointer;
-    display:flex; align-items:center; justify-content:center;
-    transition:border-color .2s, color .2s;
-    touch-action:manipulation; flex-shrink:0;
-  }
-  .btn-modal-close:hover { border-color:var(--lava); color:var(--text); }
-
-  .modal-body { padding:20px; }
-
-  /* ── FASE SELECTOR ── */
-  .fase-selector { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px; }
-  .fase-btn {
-    background:var(--surface); border:2px solid var(--border); border-radius:12px;
-    padding:14px 12px; cursor:pointer; text-align:left;
-    transition:all .2s; width:100%;
-    touch-action:manipulation;
-  }
-  .fase-btn:hover { border-color:var(--ash); }
-  .fase-btn.active { border-color:var(--lava); background:rgba(198,48,0,.1); }
-  .fase-btn-label {
-    font-family:'Barlow Condensed',sans-serif; font-size:14px; font-weight:700;
-    text-transform:uppercase; letter-spacing:.06em; color:var(--text); margin-bottom:5px;
-  }
-  .fase-btn.active .fase-btn-label { color:var(--ember); }
-  .fase-btn-desc { font-size:12px; color:var(--muted); line-height:1.5; }
-
-  /* ── METRICS INPUTS (modal) ── */
-  .metrics-grid {
-    display:grid;
-    grid-template-columns:repeat(3,1fr);
-    gap:12px;
-    margin-bottom:20px;
-  }
-
-  .metric-field { display:flex; flex-direction:column; gap:6px; }
-  .metric-field label { font-size:11px; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; }
-  .metric-input-wrap {
-    display:flex; align-items:center;
-    background:var(--surface); border:1px solid var(--border); border-radius:10px;
-    overflow:hidden; transition:border-color .2s;
-  }
-  .metric-input-wrap:focus-within { border-color:var(--lava); }
-  .metric-input {
-    background:transparent; border:none; color:var(--text);
-    font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:24px;
-    width:100%; padding:10px 10px; outline:none;
-    -moz-appearance:textfield;
-    /* su mobile aumenta target touch */
-    min-height:48px;
-  }
-  .metric-input::-webkit-outer-spin-button,.metric-input::-webkit-inner-spin-button { -webkit-appearance:none; }
-  .metric-unit { font-size:11px; color:var(--ash); padding:0 10px 0 0; white-space:nowrap; flex-shrink:0; }
-
-  /* ── MODAL ACTIONS ── */
-  .modal-actions { display:flex; flex-direction:column; gap:10px; }
-
-  .btn-save-session {
-    background:var(--lava); color:#fff; border:none; border-radius:12px;
-    font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:16px;
-    letter-spacing:.1em; text-transform:uppercase;
-    padding:16px 24px; cursor:pointer; touch-action:manipulation;
-    transition:background .2s; width:100%; min-height:52px;
-  }
-  .btn-save-session:hover { background:var(--ember); }
-  .btn-save-session:disabled { opacity:.6; cursor:not-allowed; }
-
-  .btn-discard {
-    background:transparent; border:1px solid var(--border); border-radius:12px;
-    color:var(--ash); font-family:'Barlow Condensed',sans-serif; font-weight:600;
-    font-size:13px; letter-spacing:.08em; text-transform:uppercase;
-    padding:12px 24px; cursor:pointer; touch-action:manipulation;
-    transition:border-color .2s,color .2s; width:100%; min-height:44px;
-  }
-  .btn-discard:hover { border-color:var(--lava); color:var(--lava); }
-
-  /* ── PIANO CARD ── */
-  .piano-card {
-    background:var(--card);
-    border:1px solid var(--border);
-    border-radius:16px;
-    padding:20px 24px;
-    margin-bottom:20px;
-    display:flex;
-    align-items:center;
-    gap:16px;
-    cursor:pointer;
-    touch-action:manipulation;
-    transition:border-color .2s, background .2s;
-    animation:fadeUp .6s .12s ease both;
-  }
-  .piano-card:hover { border-color:var(--lava); background:rgba(255,94,26,.04); }
-  .piano-card:active { transform:scale(.99); }
-  .piano-icon { font-size:28px; flex-shrink:0; }
-  .piano-body { flex:1; min-width:0; }
-  .piano-title { font-family:'Barlow Condensed',sans-serif; font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--ember); margin-bottom:3px; }
-  .piano-sub { font-size:12px; color:var(--muted); }
-  .piano-arrow { font-size:20px; color:var(--ash); flex-shrink:0; transition:color .2s; }
-  .piano-card:hover .piano-arrow { color:var(--lava); }
-
-  /* ── PIANO MODAL ── */
-  #pianoModal {
-    position:fixed; inset:0; z-index:300;
-    background:var(--modal-bg);
-    display:flex; align-items:center; justify-content:center;
-    opacity:0; pointer-events:none;
-    transition:opacity .25s ease;
-    padding:20px;
-  }
-  #pianoModal.open { opacity:1; pointer-events:auto; }
-
-  .piano-sheet {
-    background:#0d0f0e;
-    border:1px solid #252a27;
-    border-radius:20px;
-    width:100%;
-    max-width:760px;
-    max-height:88vh;
-    max-height:88dvh;
-    overflow-y:auto;
-    -webkit-overflow-scrolling:touch;
-    transform:scale(.95) translateY(16px);
-    transition:transform .3s cubic-bezier(.32,0,.67,0);
-  }
-  #pianoModal.open .piano-sheet {
-    transform:scale(1) translateY(0);
-    transition:transform .3s cubic-bezier(.22,1,.36,1);
-  }
-
-  .piano-sheet-header {
-    display:flex; align-items:center; justify-content:space-between;
-    padding:16px 20px;
-    border-bottom:1px solid #252a27;
-    position:sticky; top:0; background:#0d0f0e; z-index:1;
-  }
-  .piano-sheet-title { font-family:'Barlow Condensed',sans-serif; font-size:18px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#f0e8e2; }
-  .piano-sheet-body { padding:0; }
-  .toast {
-    position:fixed; bottom:calc(24px + env(safe-area-inset-bottom,0px)); left:50%;
-    transform:translateX(-50%) translateY(80px);
-    background:var(--lava); color:#fff;
-    font-family:'Barlow Condensed',sans-serif; font-size:15px; font-weight:700;
-    letter-spacing:.08em; text-transform:uppercase;
-    padding:12px 28px; border-radius:100px; z-index:400;
-    transition:transform .35s cubic-bezier(.34,1.56,.64,1);
-    pointer-events:none; white-space:nowrap;
-  }
-  .toast.show { transform:translateX(-50%) translateY(0); }
-
-  /* ── ANIMATIONS ── */
-  @keyframes fadeDown { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
-  @keyframes fadeUp   { from{opacity:0;transform:translateY(16px)}  to{opacity:1;transform:translateY(0)} }
-
-  .history-list::-webkit-scrollbar { width:4px; }
-  .history-list::-webkit-scrollbar-track { background:transparent; }
-  .history-list::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
-
-  /* ── RESPONSIVE ── */
-  @media(max-width:400px) {
-    .metrics-grid { grid-template-columns:1fr 1fr; }
-    .metrics-grid .metric-field:last-child { grid-column:1/-1; }
-    .fase-selector { grid-template-columns:1fr; }
-    .week-summary { gap:6px; }
-    .ws-val { font-size:22px; }
-  }
-
-  @media(max-width:480px) {
-    .weight-row { flex-direction:column; align-items:stretch; }
-    .btn-log { width:100%; text-align:center; }
-    .weight-input { width:100%; }
-  }
-</style>
+<link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
 
+<noscript>
+  <p class="noscript-warning">BurnTrack ha bisogno di JavaScript per sincronizzare i dati. Abilitalo per continuare.</p>
+</noscript>
+
 <!-- LOGIN -->
-<div id="loginScreen">
+<div id="loginScreen" class="is-hidden">
   <h2>BURN<em>TRACK</em></h2>
   <p>Il tuo tracker personale. Dati sincronizzati nel cloud — accessibili da qualsiasi dispositivo.</p>
   <div class="login-quote" id="loginQuote"></div>
-  <button class="btn-google" id="btnLogin">
-    <svg viewBox="0 0 24 24" fill="none"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#fff" fill-opacity=".9"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff" fill-opacity=".8"/><path d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.83z" fill="#fff" fill-opacity=".7"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.83c.87-2.6 3.3-4.52 6.16-4.52z" fill="#fff" fill-opacity=".9"/></svg>
+  <button class="btn-google" id="btnLogin" type="button">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#fff" fill-opacity=".9"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff" fill-opacity=".8"/><path d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.83z" fill="#fff" fill-opacity=".7"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.83c.87-2.6 3.3-4.52 6.16-4.52z" fill="#fff" fill-opacity=".9"/></svg>
     Accedi con Google
   </button>
 </div>
@@ -574,70 +65,13 @@
 <div id="loadingScreen"><div class="spinner"></div><p>Caricamento…</p></div>
 
 <!-- PIANO MODAL -->
-<div id="pianoModal" role="dialog" aria-modal="true" aria-label="Piano Tapis Roulant">
+<div id="pianoModal" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Piano Tapis Roulant">
   <div class="piano-sheet">
     <div class="piano-sheet-header">
       <span class="piano-sheet-title">🏃 Piano Tapis Roulant</span>
-      <button class="btn-modal-close" id="btnClosePiano" aria-label="Chiudi">✕</button>
+      <button class="btn-modal-close" id="btnClosePiano" type="button" aria-label="Chiudi">✕</button>
     </div>
     <div class="piano-sheet-body">
-      <!-- contenuto piano inline con stili scoped -->
-      <style>
-        .pw { padding:32px 24px 48px; font-family:'DM Sans',sans-serif; font-weight:300; color:#e8ede9; }
-        .pw-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:32px; }
-        .pw-stat { background:#1a1d1b; border:1px solid #252a27; border-radius:12px; padding:16px 12px; text-align:center; }
-        .pw-stat .v { font-family:'Bebas Neue',cursive; font-size:32px; color:#c8f560; line-height:1; }
-        .pw-stat .k { font-size:10px; color:#6b7570; letter-spacing:.1em; text-transform:uppercase; margin-top:4px; }
-        .pw-sec { font-family:'Bebas Neue',cursive; font-size:24px; letter-spacing:.05em; color:#e8ede9; margin-bottom:14px; display:flex; align-items:center; gap:10px; }
-        .pw-sec::after { content:''; flex:1; height:1px; background:#252a27; }
-        .pw-phases { display:flex; flex-direction:column; gap:14px; margin-bottom:32px; }
-        .pw-phase { background:#1a1d1b; border:1px solid #252a27; border-radius:14px; overflow:hidden; transition:border-color .2s; }
-        .pw-phase:hover { border-color:#c8f560; }
-        .pw-ph { display:flex; align-items:center; gap:14px; padding:18px 20px; cursor:pointer; user-select:none; }
-        .pw-num { font-family:'Bebas Neue',cursive; font-size:44px; color:#c8f560; line-height:1; min-width:44px; }
-        .pw-meta { flex:1; }
-        .pw-name { font-weight:600; font-size:16px; margin-bottom:2px; }
-        .pw-sub { font-size:12px; color:#6b7570; }
-        .pw-badge { background:rgba(200,245,96,.1); border:1px solid rgba(200,245,96,.25); color:#c8f560; font-size:10px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; padding:4px 10px; border-radius:20px; white-space:nowrap; }
-        .pw-body { border-top:1px solid #252a27; padding:18px 20px; display:none; }
-        .pw-phase.open .pw-body { display:block; }
-        .pw-table { width:100%; border-collapse:collapse; font-size:13px; }
-        .pw-table th { text-align:left; font-size:9px; letter-spacing:.15em; text-transform:uppercase; color:#6b7570; padding:7px 10px; border-bottom:1px solid #252a27; }
-        .pw-table td { padding:9px 10px; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle; }
-        .pw-table tr:last-child td { border-bottom:none; }
-        .spd { display:inline-block; background:rgba(96,245,200,.1); border:1px solid rgba(96,245,200,.2); color:#60f5c8; font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; }
-        .inc { display:inline-block; background:rgba(245,160,96,.1); border:1px solid rgba(245,160,96,.2); color:#f5a060; font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; }
-        .pw-note { margin-top:14px; padding:12px 14px; background:rgba(200,245,96,.05); border-left:2px solid #c8f560; border-radius:4px; font-size:12px; color:#6b7570; line-height:1.6; }
-        .pw-note strong { color:#e8ede9; }
-        .pw-cal { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:12px; }
-        .pw-day { background:#1a1d1b; border:1px solid #252a27; border-radius:8px; padding:10px 6px; text-align:center; }
-        .pw-day.act { border-color:#c8f560; background:rgba(200,245,96,.06); }
-        .pw-day.rst { opacity:.4; }
-        .pw-dn { font-size:9px; text-transform:uppercase; letter-spacing:.1em; color:#6b7570; margin-bottom:4px; }
-        .pw-di { font-size:18px; }
-        .pw-dl { font-size:9px; color:#c8f560; margin-top:3px; font-weight:700; }
-        .pw-tips { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:32px; }
-        .pw-tip { background:#1a1d1b; border:1px solid #252a27; border-radius:12px; padding:16px; }
-        .pw-ti { font-size:22px; margin-bottom:8px; }
-        .pw-tt { font-weight:600; font-size:13px; margin-bottom:5px; }
-        .pw-tx { font-size:12px; color:#6b7570; line-height:1.55; }
-        .pw-prog-wrap { margin-bottom:32px; }
-        .pw-prog-bar { background:#252a27; border-radius:100px; height:6px; overflow:hidden; margin:8px 0; }
-        .pw-prog-fill { height:100%; background:linear-gradient(90deg,#60f5c8,#c8f560); border-radius:100px; width:0; transition:width .8s cubic-bezier(.4,0,.2,1); }
-        .pw-milestones { display:flex; gap:6px; margin-top:14px; flex-wrap:wrap; }
-        .pw-ms { flex:1; min-width:60px; text-align:center; padding:10px 6px; background:rgba(255,255,255,.02); border-radius:8px; border:1px solid #252a27; }
-        .pw-ms .mw { font-family:'Bebas Neue',cursive; font-size:20px; color:#e8ede9; }
-        .pw-ms .mt { font-size:9px; color:#6b7570; text-transform:uppercase; letter-spacing:.1em; margin-top:2px; }
-        .pw-formula { background:rgba(200,245,96,.04); border:1px solid rgba(200,245,96,.15); border-radius:12px; padding:18px 20px; margin-bottom:32px; }
-        .pw-formula-title { font-size:10px; letter-spacing:.15em; text-transform:uppercase; color:#c8f560; margin-bottom:10px; font-weight:600; }
-        .pw-formula-text { font-size:13px; color:#6b7570; line-height:1.7; }
-        .pw-formula-text strong { color:#e8ede9; }
-        @media(max-width:480px) {
-          .pw-stats { grid-template-columns:repeat(2,1fr); }
-          .pw-tips { grid-template-columns:1fr; }
-          .pw-table th:nth-child(5), .pw-table td:nth-child(5) { display:none; }
-        }
-      </style>
       <div class="pw">
 
         <!-- STATS -->
@@ -652,7 +86,7 @@
         <div class="pw-sec">Fasi del Programma</div>
         <div class="pw-phases">
           <div class="pw-phase open" id="pwp1">
-            <div class="pw-ph" onclick="this.closest('.pw-phase').classList.toggle('open')">
+            <div class="pw-ph">
               <div class="pw-num">01</div>
               <div class="pw-meta">
                 <div class="pw-name">Fat Burn Zone</div>
@@ -674,7 +108,7 @@
             </div>
           </div>
           <div class="pw-phase" id="pwp2">
-            <div class="pw-ph" onclick="this.closest('.pw-phase').classList.toggle('open')">
+            <div class="pw-ph">
               <div class="pw-num">02</div>
               <div class="pw-meta">
                 <div class="pw-name">Power Incline</div>
@@ -708,13 +142,13 @@
           <div class="pw-day rst"><div class="pw-dn">Sab</div><div class="pw-di">😴</div></div>
           <div class="pw-day rst"><div class="pw-dn">Dom</div><div class="pw-di">😴</div></div>
         </div>
-        <p style="font-size:12px;color:#6b7570;margin-bottom:32px;">Alternare sempre un giorno di riposo tra le sedute. L'importante è non fare due sessioni consecutive.</p>
+        <p class="pw-cal-note">Alternare sempre un giorno di riposo tra le sedute. L'importante è non fare due sessioni consecutive.</p>
 
         <!-- TRAIETTORIA PESO -->
         <div class="pw-sec">Traiettoria Peso</div>
         <div class="pw-prog-wrap">
-          <div style="display:flex;justify-content:space-between;font-size:12px;color:#6b7570;">
-            <span>Partenza: 92 kg</span><span style="color:#c8f560;">Goal: 80 kg 🎯</span>
+          <div class="pw-prog-head">
+            <span>Partenza: 92 kg</span><span class="pw-goal">Goal: 80 kg 🎯</span>
           </div>
           <div class="pw-prog-bar"><div class="pw-prog-fill" id="pwBar"></div></div>
           <div class="pw-milestones">
@@ -723,8 +157,8 @@
             <div class="pw-ms"><div class="mw">86</div><div class="mt">Mese 2</div></div>
             <div class="pw-ms"><div class="mw">84</div><div class="mt">Mese 3</div></div>
             <div class="pw-ms"><div class="mw">82</div><div class="mt">Mese 4</div></div>
-            <div class="pw-ms" style="border-color:#c8f560;background:rgba(200,245,96,.06);">
-              <div class="mw" style="color:#c8f560;">80</div><div class="mt" style="color:#c8f560;">Goal 🎯</div>
+            <div class="pw-ms goal">
+              <div class="mw">80</div><div class="mt">Goal 🎯</div>
             </div>
           </div>
         </div>
@@ -752,32 +186,32 @@
 </div>
 
 <!-- SESSION MODAL -->
-<div id="sessionModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+<div id="sessionModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="modalTitle">
   <div class="modal-sheet" id="modalSheet">
     <div class="modal-header">
       <div>
         <div class="modal-title" id="modalTitle">Sessione</div>
         <div class="modal-subtitle" id="modalSubtitle"></div>
       </div>
-      <button class="btn-modal-close" id="btnModalClose" aria-label="Chiudi">✕</button>
+      <button class="btn-modal-close" id="btnModalClose" type="button" aria-label="Chiudi">✕</button>
     </div>
     <div class="modal-body">
 
       <!-- FASE -->
       <div class="card-label">Programma</div>
       <div class="fase-selector" id="modalFaseSelector">
-        <button class="fase-btn" data-fase="1">
+        <button class="fase-btn" type="button" aria-pressed="false" data-fase="1">
           <div class="fase-btn-label">🌊 Fase 1 — Fat Burn</div>
           <div class="fase-btn-desc">Sett. 1–8 · 6–8% inclinazione<br>Risc. 5' → 10' → 10' → Def. 5'</div>
         </button>
-        <button class="fase-btn" data-fase="2">
+        <button class="fase-btn" type="button" aria-pressed="false" data-fase="2">
           <div class="fase-btn-label">🔥 Fase 2 — Power Incline</div>
           <div class="fase-btn-desc">Sett. 9–16 · 9–10% inclinazione<br>Risc. 3' → 12' → Rec. 8' → Def. 7'</div>
         </button>
       </div>
 
       <!-- METRICHE -->
-      <div class="card-label" style="margin-top:4px;">Dati dal Tapis</div>
+      <div class="card-label tight-top">Dati dal Tapis</div>
       <div class="metrics-grid">
         <div class="metric-field">
           <label>Metri</label>
@@ -803,8 +237,8 @@
       </div>
 
       <div class="modal-actions">
-        <button class="btn-save-session" id="btnModalSave">✓ Salva &amp; Segna Completata</button>
-        <button class="btn-discard" id="btnModalDiscard">Chiudi senza salvare</button>
+        <button class="btn-save-session" id="btnModalSave" type="button">✓ Salva &amp; Segna Completata</button>
+        <button class="btn-discard" id="btnModalDiscard" type="button">Chiudi senza salvare</button>
       </div>
 
     </div>
@@ -812,14 +246,14 @@
 </div>
 
 <!-- APP -->
-<div class="wrap" id="appWrap">
+<div class="wrap is-hidden" id="appWrap">
 
   <div class="user-bar">
     <div class="user-info">
       <img class="user-avatar" id="userAvatar" src="" alt="" referrerpolicy="no-referrer">
       <span class="user-name" id="userName"></span>
     </div>
-    <button class="btn-logout" id="btnLogout">Esci</button>
+    <button class="btn-logout" id="btnLogout" type="button">Esci</button>
   </div>
 
   <header>
@@ -850,16 +284,16 @@
     <div class="weight-row">
       <div class="weight-input-wrap">
         <label>Peso attuale</label>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div class="weight-input-row">
           <input class="weight-input" id="weightInput" type="number" inputmode="decimal" step="0.1" min="60" max="150" placeholder="92">
           <span class="weight-unit">kg</span>
         </div>
       </div>
-      <button class="btn-log" id="btnLogWeight">Registra</button>
+      <button class="btn-log" id="btnLogWeight" type="button">Registra</button>
     </div>
     <div class="progress-wrap">
       <div class="prog-labels"><span>Start: 92 kg</span><span>Goal: 80 kg 🎯</span></div>
-      <div class="prog-track"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+      <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
       <div class="prog-pct" id="progPct">—</div>
     </div>
     <div class="history-list" id="historyList"></div>
@@ -890,10 +324,10 @@
   <div class="sessions-card">
     <div class="card-label">🔥 Sessioni Allenamento</div>
     <div class="week-selector">
-      <button id="btnPrevWeek" aria-label="Settimana precedente">‹</button>
+      <button id="btnPrevWeek" type="button" aria-label="Settimana precedente">‹</button>
       <div class="week-label" id="weekLabel">Settimana 1</div>
-      <button class="btn-oggi" id="btnOggi" aria-label="Vai alla settimana corrente">Oggi</button>
-      <button id="btnNextWeek" aria-label="Settimana successiva">›</button>
+      <button class="btn-oggi" id="btnOggi" type="button" aria-label="Vai alla settimana corrente">Oggi</button>
+      <button id="btnNextWeek" type="button" aria-label="Settimana successiva">›</button>
     </div>
     <div class="sessions-grid" id="sessionsGrid"></div>
     <div class="week-summary">
@@ -908,23 +342,23 @@
   <div class="notes-card">
     <div class="card-label">📝 Note Seduta</div>
     <textarea class="notes-textarea" id="notesArea" maxlength="1000" placeholder="Come ti sei sentito stamattina alle 6? Schiena ok? Livello energia..."></textarea>
-    <button class="btn-log" id="btnSaveNotes" style="margin-top:12px;width:100%;">Salva Note</button>
+    <button class="btn-log btn-save-notes" id="btnSaveNotes" type="button">Salva Note</button>
     <div class="sync-bar"><div class="sync-dot" id="syncDotN"></div><span id="syncLabelN">—</span></div>
   </div>
 
   <!-- GRAFICO PROGRESSIONE -->
   <div class="chart-card">
     <div class="chart-header">
-      <div class="card-label" style="margin-bottom:0;">📊 Progressione Sessioni</div>
+      <div class="card-label flush">📊 Progressione Sessioni</div>
       <div class="chart-legend">
-        <div class="chart-legend-item"><div class="chart-legend-bar" style="background:rgba(255,94,26,0.7);"></div>Kcal</div>
-        <div class="chart-legend-item"><div class="chart-legend-line" style="background:#60c8f5;"></div>Vel. (km/h)</div>
-        <div class="chart-legend-item"><div class="chart-legend-line" style="background:#c8f560;"></div>Distanza (×100m)</div>
+        <div class="chart-legend-item"><div class="chart-legend-bar legend-kcal"></div>Kcal</div>
+        <div class="chart-legend-item"><div class="chart-legend-line legend-vel"></div>Vel. (km/h)</div>
+        <div class="chart-legend-item"><div class="chart-legend-line legend-dist"></div>Distanza (×100m)</div>
       </div>
     </div>
     <div id="chartWrap" class="chart-wrap">
       <div class="chart-empty" id="chartEmpty">Completa almeno una sessione per vedere il grafico</div>
-      <canvas id="progressChart" style="display:none;"></canvas>
+      <canvas id="progressChart" class="is-hidden"></canvas>
     </div>
   </div>
 
@@ -932,708 +366,8 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script type="module">
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut as fbSignOut }
-  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc }
-  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-// ── CONFIG ──
-const app = initializeApp({
-  apiKey:            'AIzaSyAlBYM9nl-igdY_YtpEY3g1YuCeo-L_vSM',
-  authDomain:        'mytrainingtracker-26b00.firebaseapp.com',
-  projectId:         'mytrainingtracker-26b00',
-  storageBucket:     'mytrainingtracker-26b00.firebasestorage.app',
-  messagingSenderId: '102674127119',
-  appId:             '1:102674127119:web:336bab01f3e6252035067a'
-});
-const auth     = getAuth(app);
-const db       = getFirestore(app);
-const provider = new GoogleAuthProvider();
-provider.setCustomParameters({ login_hint: 'kaizen98@gmail.com' });
-
-// ── CONSTANTS ──
-const START_WEIGHT        = 92;
-const GOAL_WEIGHT         = 80;
-const DAYS                = ['Lun','Mer','Ven'];
-const VALID_FASE          = ['1','2'];
-const MAX_WEIGHTS_PER_DAY = 5;
-const NOTES_MAX_LEN       = 1000;
-
-// ── STATE ──
-let currentUser   = null;
-let currentWeek   = 1;
-let modalIdx      = null;   // indice sessione aperta nel modal (0,1,2 | null)
-let localData     = { weights: [], sessions: {} };
-
-// ── DOM ──
-const $ = id => document.getElementById(id);
-
-// ── SANITIZE ──
-function esc(v) {
-  if (v == null) return '';
-  return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
-}
-
-// ── FIRESTORE ──
-const userDoc = path => doc(db, 'users', currentUser.uid, ...path.split('/'));
-const fsGet   = async path => { const s = await getDoc(userDoc(path)); return s.exists() ? s.data() : null; };
-const fsSave  = async (path, data) => setDoc(userDoc(path), data, { merge:true });
-
-// ── SYNC DOT ──
-function sync(dotId, labelId, state, msg) {
-  const d = $(dotId), l = $(labelId);
-  if (d) d.className = `sync-dot ${state}`;
-  if (l) l.textContent = msg;
-}
-
-// ── TOAST ──
-function toast(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2400);
-}
-
-// ── BTN STATE ──
-function setBtnLoading(btn, on) {
-  if (!btn) return;
-  btn.disabled = on;
-  btn.style.opacity = on ? '0.6' : '1';
-}
-
-// ── VALIDATE ──
-function validateMetrics(m, v, k) {
-  const mf = parseFloat(m), vf = parseFloat(v), kf = parseFloat(k);
-  if (m && (isNaN(mf) || mf < 0 || mf > 9999))  return 'Metri non validi (0–9999)';
-  if (v && (isNaN(vf) || vf < 0 || vf > 20))     return 'Velocità non valida (0–20 km/h)';
-  if (k && (isNaN(kf) || kf < 0 || kf > 9999))   return 'Kcal non valide (0–9999)';
-  return null;
-}
-
-// ── AUTH ──
-$('btnLogin').addEventListener('click', async () => {
-  const isSafariMobile = /iP(ad|hone|od)/.test(navigator.userAgent) && /WebKit/.test(navigator.userAgent);
-  try {
-    if (isSafariMobile) { await signInWithRedirect(auth, provider); return; }
-    await signInWithPopup(auth, provider);
-  } catch(e) {
-    if (e.code === 'auth/popup-blocked') { await signInWithRedirect(auth, provider); }
-    else { toast('Errore login'); console.error(e); }
-  }
-});
-
-$('btnLogout').addEventListener('click', async () => {
-  closeModal(false);
-  await fbSignOut(auth);
-  localData = { weights:[], sessions:{} };
-  currentUser = null;
-  $('appWrap').style.display    = 'none';
-  $('loginScreen').style.display = 'flex';
-});
-
-getRedirectResult(auth).catch(() => {});
-
-onAuthStateChanged(auth, async user => {
-  if (user) {
-    currentUser = user;
-    $('loginScreen').style.display   = 'none';
-    $('loadingScreen').style.display = 'flex';
-    await loadAll();
-    $('loadingScreen').style.display = 'none';
-    $('appWrap').style.display       = 'block';
-    $('userAvatar').src              = user.photoURL || '';
-    $('userName').textContent        = user.displayName || user.email;
-    renderWeight(); renderRemind(); renderSessions(); renderChart(); renderTotals(); updateBtnOggi();
-  } else {
-    $('loginScreen').style.display   = 'flex';
-    $('loadingScreen').style.display = 'none';
-    $('appWrap').style.display       = 'none';
-  }
-});
-
-// ── LOAD ──
-async function loadAll() {
-  const [w,s] = await Promise.all([fsGet('data/weights'), fsGet('data/sessions')]);
-  localData.weights  = w?.list  || [];
-  localData.sessions = s?.weeks || {};
-}
-
-// ── WEIGHT ──
-$('btnLogWeight').addEventListener('click', async () => {
-  const btn = $('btnLogWeight');
-  const val = parseFloat($('weightInput').value);
-  if (isNaN(val) || val < 50 || val > 180) { toast('Peso non valido (50–180 kg)'); return; }
-
-  const today      = new Date().toDateString();
-  const todayCount = localData.weights.filter(w => new Date(w.date).toDateString() === today).length;
-  if (todayCount >= MAX_WEIGHTS_PER_DAY) { toast('Max 5 pesate al giorno'); return; }
-
-  setBtnLoading(btn, true);
-  localData.weights.push({ kg: val, date: new Date().toISOString() });
-  renderWeight();
-  $('weightInput').value = '';
-  sync('syncDotW','syncLabelW','syncing','Salvataggio…');
-  try {
-    await fsSave('data/weights', { list: localData.weights });
-    sync('syncDotW','syncLabelW','synced','Salvato ✓');
-    toast(`${val} kg registrato 🔥`);
-  } catch {
-    sync('syncDotW','syncLabelW','error','Errore sync');
-    toast('Errore salvataggio');
-  } finally { setBtnLoading(btn, false); }
-});
-
-function renderWeight() {
-  const ws = localData.weights;
-  if (!ws.length) {
-    $('progFill').style.width = '0%';
-    $('progPct').textContent  = '—';
-    $('historyList').innerHTML = '';
-    return;
-  }
-  const latest = ws[ws.length-1].kg;
-  const lost   = START_WEIGHT - latest;
-  const total  = START_WEIGHT - GOAL_WEIGHT;
-  const pct    = Math.min(100, Math.max(0, (lost/total)*100));
-  $('progFill').style.width = pct+'%';
-  $('progPct').textContent  = lost > 0 ? `−${lost.toFixed(1)} kg persi · ${pct.toFixed(0)}% dell'obiettivo`
-    : lost < 0 ? `+${Math.abs(lost).toFixed(1)} kg — dai, si riparte!` : 'Peso invariato';
-
-  const list = $('historyList');
-  list.innerHTML = '';
-  [...ws].reverse().slice(0,8).forEach((w,i,arr) => {
-    const prev  = arr[i+1];
-    const delta = prev ? (w.kg - prev.kg) : null;
-    const dStr  = new Date(w.date).toLocaleDateString('it-IT',{day:'2-digit',month:'short'});
-    const row   = document.createElement('div'); row.className='history-item';
-    const de    = document.createElement('span'); de.className='h-date'; de.textContent=dStr;
-    const we    = document.createElement('span'); we.className='h-weight'; we.textContent=`${w.kg} kg`;
-    const dl    = document.createElement('span'); dl.className='h-delta';
-    if (delta!==null) { dl.classList.add(delta<=0?'neg':'pos'); dl.textContent=(delta>0?'+':'')+delta.toFixed(1)+' kg'; }
-    else { dl.style.color='var(--ash)'; dl.textContent='—'; }
-    row.append(de,we,dl); list.appendChild(row);
-  });
-}
-
-// ── REMIND ──
-function renderRemind() {
-  const day    = new Date().getDay();
-  const daysTo = day===1 ? 0 : (8-day)%7;
-  if (daysTo===0) {
-    $('daysToWeigh').textContent = 'OGGI';
-    $('remindText').innerHTML = '⚡ <strong>Oggi è lunedì!</strong> Pesati ora, prima di salire sul tapis. A digiuno, stesso momento della scorsa settimana.';
-  } else {
-    $('daysToWeigh').textContent = `${daysTo}gg`;
-  }
-}
-
-// ── SESSIONS DATA ──
-const weekKey = w => `week_${w}`;
-
-function defaultSession() { return { done:false, metri:'', velocita:'', kcal:'', fase:'' }; }
-
-function defaultWeek() {
-  return { sessions:[defaultSession(),defaultSession(),defaultSession()], notes:'' };
-}
-
-function getWeek() {
-  const k = weekKey(currentWeek);
-  if (!localData.sessions[k]) localData.sessions[k] = defaultWeek();
-  const wd = localData.sessions[k];
-  if (Array.isArray(wd.sessions) && typeof wd.sessions[0]==='boolean')
-    wd.sessions = wd.sessions.map(done => ({done,metri:'',velocita:'',kcal:'',fase:''}));
-  wd.sessions.forEach(s => { if (s.fase===undefined) s.fase=''; });
-  return wd;
-}
-
-// ── RENDER SESSIONS ──
-function renderSessions() {
-  const wd = getWeek();
-  $('weekLabel').textContent = `Settimana ${currentWeek}`;
-
-  const grid = $('sessionsGrid');
-  grid.innerHTML = '';
-
-  DAYS.forEach((d, i) => {
-    const s  = wd.sessions[i];
-    const fc = s.fase==='1' ? 'f1' : 'f2';
-
-    const btn = document.createElement('button');
-    btn.className  = `session-btn${s.done?' done':''}`;
-    btn.setAttribute('aria-label', `${d} — ${s.done?'Completata':'Da fare'}`);
-
-    const dayEl = document.createElement('div'); dayEl.className='s-day'; dayEl.textContent=d;
-    const timeEl= document.createElement('div'); timeEl.className='s-time'; timeEl.textContent='06:00';
-    const lbl   = document.createElement('div'); lbl.className='s-label'; lbl.textContent=s.done?'Tap per editare':'Tap per inserire';
-    btn.append(dayEl, timeEl, lbl);
-
-    if (s.done && (s.fase||s.metri||s.velocita||s.kcal)) {
-      const chips = document.createElement('div'); chips.className='s-metrics';
-      if (s.fase) {
-        const fc2 = document.createElement('span');
-        fc2.className=`s-fase-chip ${fc}`;
-        fc2.textContent=`F${esc(s.fase)}`;
-        chips.appendChild(fc2);
-      }
-      if (s.metri) {
-        const c = document.createElement('span'); c.className='s-metric-chip';
-        c.textContent=`${Number(s.metri).toLocaleString('it-IT')} m`; chips.appendChild(c);
-      }
-      if (s.velocita) {
-        const c = document.createElement('span'); c.className='s-metric-chip';
-        c.textContent=`${esc(s.velocita)} km/h`; chips.appendChild(c);
-      }
-      if (s.kcal) {
-        const c = document.createElement('span'); c.className='s-metric-chip';
-        c.textContent=`${esc(s.kcal)} kcal`; chips.appendChild(c);
-      }
-      btn.appendChild(chips);
-    }
-
-    btn.addEventListener('click', () => openModal(i));
-    grid.appendChild(btn);
-  });
-
-  renderSummary(wd);
-  $('notesArea').value = wd.notes || '';
-}
-
-// ── MODAL ──
-function openModal(idx) {
-  const wd       = getWeek();
-  const s        = wd.sessions[idx];
-  const autoFase = currentWeek<=8 ? '1' : '2';
-  modalIdx = idx;
-
-  // titolo
-  $('modalTitle').textContent    = `${DAYS[idx]} — Settimana ${currentWeek}`;
-  $('modalSubtitle').textContent = s.done ? 'Sessione completata · modifica i dati' : 'Inserisci i dati della sessione';
-
-  // fase buttons
-  const faseBtns = $('modalFaseSelector').querySelectorAll('.fase-btn');
-  const activeFase = s.fase || autoFase;
-  faseBtns.forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.fase === activeFase);
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const f = btn.dataset.fase;
-      if (!VALID_FASE.includes(f)) return;
-      faseBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-    };
-  });
-
-  // metriche
-  $('modal_metri').value = s.metri || '';
-  $('modal_vel').value   = s.velocita || '';
-  $('modal_kcal').value  = s.kcal || '';
-
-  // apri
-  $('sessionModal').classList.add('open');
-  document.body.classList.add('modal-open');
-
-  // focus primo campo
-  setTimeout(() => $('modal_metri').focus(), 300);
-}
-
-async function closeModal(save = true) {
-  if (modalIdx === null) return;
-
-  const modal = $('sessionModal');
-  if (!modal.classList.contains('open')) return;
-
-  if (save) {
-    const metri    = $('modal_metri').value;
-    const velocita = $('modal_vel').value;
-    const kcal     = $('modal_kcal').value;
-
-    const err = validateMetrics(metri, velocita, kcal);
-    if (err) { toast(err); return; }
-
-    // leggi fase attiva
-    const activeFaseBtn = $('modalFaseSelector').querySelector('.fase-btn.active');
-    const fase = activeFaseBtn ? activeFaseBtn.dataset.fase : (currentWeek<=8 ? '1' : '2');
-    if (!VALID_FASE.includes(fase)) { toast('Fase non valida'); return; }
-
-    const wd = getWeek();
-    const s  = wd.sessions[modalIdx];
-    s.done     = true;
-    s.metri    = metri;
-    s.velocita = velocita;
-    s.kcal     = kcal;
-    s.fase     = fase;
-    if (wd.notes) wd.notes = wd.notes.slice(0, NOTES_MAX_LEN);
-
-    const btn = $('btnModalSave');
-    setBtnLoading(btn, true);
-    renderSessions();
-
-    sync('syncDotS','syncLabelS','syncing','Salvataggio…');
-    try {
-      await fsSave('data/sessions', { weeks: localData.sessions });
-      sync('syncDotS','syncLabelS','synced','Salvato ✓');
-      toast('🔥 Sessione salvata!');
-      renderChart(); renderTotals();
-    } catch {
-      sync('syncDotS','syncLabelS','error','Errore sync');
-      toast('Errore salvataggio');
-    } finally {
-      setBtnLoading(btn, false);
-    }
-  }
-
-  // chiudi
-  modal.classList.remove('open');
-  document.body.classList.remove('modal-open');
-  modalIdx = null;
-}
-
-$('btnModalSave').addEventListener('click', () => closeModal(true));
-$('btnModalDiscard').addEventListener('click', () => closeModal(false));
-$('btnModalClose').addEventListener('click', () => closeModal(false));
-
-// chiudi cliccando backdrop
-$('sessionModal').addEventListener('click', e => {
-  if (e.target === $('sessionModal')) closeModal(false);
-});
-
-// chiudi con ESC
-// ── PIANO MODAL ──
-function openPiano() {
-  $('pianoModal').classList.add('open');
-  document.body.classList.add('modal-open');
-  // anima barra progress piano
-  setTimeout(() => {
-    const bar = $('pwBar');
-    if (bar) bar.style.width = '8%';
-  }, 400);
-}
-
-function closePiano() {
-  $('pianoModal').classList.remove('open');
-  document.body.classList.remove('modal-open');
-}
-
-$('btnOpenPiano').addEventListener('click', openPiano);
-$('btnOpenPiano').addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' ') openPiano(); });
-$('btnClosePiano').addEventListener('click', closePiano);
-$('pianoModal').addEventListener('click', e => { if (e.target===$('pianoModal')) closePiano(); });
-document.addEventListener('keydown', e => {
-  if (e.key==='Escape') {
-    if ($('pianoModal').classList.contains('open')) closePiano();
-    else if ($('sessionModal').classList.contains('open')) closeModal(false);
-  }
-});
-
-// ── SUMMARY ──
-function renderSummary(wd) {
-  const done  = wd.sessions.filter(s => s.done).length;
-  const kcal  = wd.sessions.reduce((sum,s) => sum+(parseFloat(s.kcal)||0), 0);
-  $('wsDone').textContent   = `${done}/3`;
-  $('wsKcal').textContent   = kcal>0 ? kcal : '—';
-  $('wsStreak').textContent = calcStreak();
-}
-
-function calcStreak() {
-  let n = 0;
-  for (let w=currentWeek; w>=1; w--) {
-    const wd = localData.sessions[weekKey(w)];
-    if (wd?.sessions?.every(s => s.done)) n++;
-    else break;
-  }
-  return n;
-}
-
-$('btnPrevWeek').addEventListener('click', () => { currentWeek=Math.max(1,currentWeek-1); renderSessions(); updateBtnOggi(); });
-$('btnNextWeek').addEventListener('click', () => { currentWeek=Math.min(16,currentWeek+1); renderSessions(); updateBtnOggi(); });
-$('btnOggi').addEventListener('click', () => {
-  currentWeek = getCurrentWeekNum();
-  renderSessions(); updateBtnOggi();
-  toast(`Settimana ${currentWeek}`);
-});
-
-// ── CITAZIONI (31 — ruotano per giorno del mese) ──
-const QUOTES = [
-  { q: "Il corpo ottiene ciò che la mente crede.", a: "Colin Powell" },
-  { q: "Non smettere quando sei stanco. Smetti quando hai finito.", a: "Anonimo" },
-  { q: "Il successo è la somma di piccoli sforzi ripetuti ogni giorno.", a: "Robert Collier" },
-  { q: "La disciplina è il ponte tra gli obiettivi e i risultati.", a: "Jim Rohn" },
-  { q: "Ogni allenamento conta. Anche quello in cui non hai voglia.", a: "Anonimo" },
-  { q: "Non cercare scuse. Cerca soluzioni.", a: "Anonimo" },
-  { q: "Il dolore di oggi è la forza di domani.", a: "Anonimo" },
-  { q: "Fai qualcosa oggi che il tuo futuro ti ringrazierà.", a: "Sean Patrick Flanery" },
-  { q: "La costanza batte il talento quando il talento non è costante.", a: "Anonimo" },
-  { q: "Il tuo corpo può resistere quasi tutto. È la tua mente che devi convincere.", a: "Anonimo" },
-  { q: "Un miglio percorso vale più di un miglio immaginato.", a: "Anonimo" },
-  { q: "Il cambiamento non è immediato, ma è certo.", a: "Anonimo" },
-  { q: "Sii più forte delle tue scuse.", a: "Anonimo" },
-  { q: "La forza non viene dalla capacità fisica. Viene da una volontà indomita.", a: "Mahatma Gandhi" },
-  { q: "Inizia dove sei. Usa quello che hai. Fai quello che puoi.", a: "Arthur Ashe" },
-  { q: "Il momento migliore per iniziare era ieri. Il secondo migliore è adesso.", a: "Proverbio cinese" },
-  { q: "Non limitare le sfide. Sfida i tuoi limiti.", a: "Jerry Dunn" },
-  { q: "Ogni goccia di sudore è un investimento nel tuo futuro.", a: "Anonimo" },
-  { q: "Il progresso, non la perfezione.", a: "Anonimo" },
-  { q: "L'unico allenamento sbagliato è quello che non fai.", a: "Anonimo" },
-  { q: "Muoviti. Il tuo corpo ti ringrazierà tra vent'anni.", a: "Anonimo" },
-  { q: "Il rispetto che ti devi inizia dalla promessa che mantieni a te stesso.", a: "Anonimo" },
-  { q: "Ogni passo in avanti è una vittoria contro la versione pigra di te.", a: "Anonimo" },
-  { q: "Il tapis non mente. I risultati neanche.", a: "Anonimo" },
-  { q: "Costruisci abitudini, non motivazione. La motivazione svanisce.", a: "Anonimo" },
-  { q: "Alle 06:00 il mondo dorme. Tu bruci.", a: "BurnTrack" },
-  { q: "La fatica di oggi è la leggerezza di domani.", a: "Anonimo" },
-  { q: "Non aspettare di sentirti pronto. Inizia e la prontezza arriva.", a: "Anonimo" },
-  { q: "Un corpo in movimento tende a restare in movimento.", a: "Newton (adattato)" },
-  { q: "Sii la persona che ti dicevi di voler diventare.", a: "Anonimo" },
-  { q: "La versione migliore di te ti sta aspettando dall'altra parte della fatica.", a: "Anonimo" },
-];
-
-function renderQuote() {
-  const el = $('loginQuote');
-  if (!el) return;
-  const day = new Date().getDate(); // 1–31
-  const q   = QUOTES[(day - 1) % QUOTES.length];
-  el.innerHTML = `${q.q}<strong>— ${q.a}</strong>`;
-}
-
-// ── TOTALI CUMULATIVI ──
-function renderTotals() {
-  let sessions = 0, km = 0, kcal = 0;
-  for (let w = 1; w <= 16; w++) {
-    const wd = localData.sessions[weekKey(w)];
-    if (!wd) continue;
-    wd.sessions.forEach(s => {
-      if (!s.done) return;
-      sessions++;
-      km   += (parseFloat(s.metri)    || 0) / 1000;
-      kcal += (parseFloat(s.kcal)     || 0);
-    });
-  }
-  $('totalSessions').textContent = sessions || '—';
-  $('totalKm').textContent       = sessions ? km.toFixed(1)   : '—';
-  $('totalKcal').textContent     = sessions ? Math.round(kcal) : '—';
-}
-
-// ── SETTIMANA CORRENTE (basata sulla data reale di inizio programma) ──
-// Usa la data del primo salvataggio come settimana 1, altrimenti oggi = settimana 1
-function getCurrentWeekNum() {
-  // Cerca la prima sessione completata per capire quando è iniziato il programma
-  for (let w = 1; w <= 16; w++) {
-    const wd = localData.sessions[weekKey(w)];
-    if (wd?.sessions?.some(s => s.done)) {
-      // trovata la prima settimana con dati — calcola da lì
-      // semplificazione: usa la settimana con il numero più basso come start
-      // e calcola quante settimane sono passate da oggi
-      break;
-    }
-  }
-  // Fallback: restituisce 1 se nessun dato, altrimenti cerca l'ultima settimana con dati
-  let lastActive = 1;
-  for (let w = 1; w <= 16; w++) {
-    const wd = localData.sessions[weekKey(w)];
-    if (wd?.sessions?.some(s => s.done)) lastActive = w;
-  }
-  return lastActive;
-}
-
-function updateBtnOggi() {
-  const btn = $('btnOggi');
-  if (!btn) return;
-  const target = getCurrentWeekNum();
-  btn.classList.toggle('current', currentWeek === target);
-}
-
-// Inizializza citazione subito
-renderQuote();
-let chartInstance = null;
-
-function buildChartData() {
-  const points = [];
-  for (let w = 1; w <= 16; w++) {
-    const wd = localData.sessions[weekKey(w)];
-    if (!wd) continue;
-    wd.sessions.forEach((s, i) => {
-      if (!s.done) return;
-      const vel   = parseFloat(s.velocita) || null;
-      const kcal  = parseFloat(s.kcal)     || null;
-      const metri = parseFloat(s.metri)    || null;
-      if (vel === null && kcal === null && metri === null) return;
-      points.push({
-        label: `${i+1}-W${w}`,
-        vel,
-        kcal,
-        dist: metri !== null ? +(metri/100).toFixed(1) : null  // in unità ×100m per scala leggibile
-      });
-    });
-  }
-  return points;
-}
-
-function renderChart() {
-  const points = buildChartData();
-  const canvas  = $('progressChart');
-  const empty   = $('chartEmpty');
-
-  if (points.length === 0) {
-    canvas.style.display = 'none';
-    empty.style.display  = 'flex';
-    if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-    return;
-  }
-
-  canvas.style.display = 'block';
-  empty.style.display  = 'none';
-
-  const labels   = points.map(p => p.label);
-  const velData  = points.map(p => p.vel);
-  const kcalData = points.map(p => p.kcal);
-  const distData = points.map(p => p.dist);
-
-  const cfg = {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          // Kcal — barre
-          type: 'bar',
-          label: 'Kcal',
-          data: kcalData,
-          backgroundColor: 'rgba(255,94,26,0.55)',
-          borderColor:     'rgba(255,94,26,0.85)',
-          borderWidth: 1,
-          borderRadius: 4,
-          yAxisID: 'yKcal',
-          order: 3,
-        },
-        {
-          // Velocità — linea
-          type: 'line',
-          label: 'Vel. km/h',
-          data: velData,
-          borderColor:     '#60c8f5',
-          backgroundColor: 'rgba(96,200,245,0.08)',
-          borderWidth: 2.5,
-          pointBackgroundColor: '#60c8f5',
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          tension: 0.35,
-          fill: false,
-          yAxisID: 'yLine',
-          order: 1,
-          spanGaps: true,
-        },
-        {
-          // Distanza ÷100m — linea
-          type: 'line',
-          label: 'Dist. ×100m',
-          data: distData,
-          borderColor:     '#c8f560',
-          backgroundColor: 'rgba(200,245,96,0.08)',
-          borderWidth: 2.5,
-          pointBackgroundColor: '#c8f560',
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          tension: 0.35,
-          fill: false,
-          yAxisID: 'yLine',
-          order: 2,
-          spanGaps: true,
-        },
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#1d1814',
-          borderColor:     '#2e2420',
-          borderWidth: 1,
-          titleColor: '#f0e8e2',
-          bodyColor:  '#7a6860',
-          padding: 10,
-          callbacks: {
-            label: ctx => {
-              const ds = ctx.dataset.label;
-              const v  = ctx.parsed.y;
-              if (v === null || v === undefined) return null;
-              if (ds === 'Kcal')       return ` ${v} kcal`;
-              if (ds === 'Vel. km/h')  return ` ${v} km/h`;
-              if (ds === 'Dist. ×100m') return ` ${(v*100).toFixed(0)} m`;
-              return ` ${v}`;
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-          ticks: {
-            color: '#7a6860',
-            font: { size: 10, family: "'Barlow Condensed', sans-serif" },
-            maxRotation: 45,
-            autoSkip: true,
-            maxTicksLimit: 16,
-          },
-          grid: { color: 'rgba(46,36,32,0.6)' },
-          border: { color: '#2e2420' },
-        },
-        yKcal: {
-          type: 'linear',
-          position: 'right',
-          ticks: {
-            color: 'rgba(255,94,26,0.7)',
-            font: { size: 10 },
-            callback: v => `${v}`
-          },
-          grid: { drawOnChartArea: false },
-          border: { color: '#2e2420' },
-          title: { display: false },
-        },
-        yLine: {
-          type: 'linear',
-          position: 'left',
-          ticks: {
-            color: '#7a6860',
-            font: { size: 10 },
-          },
-          grid: { color: 'rgba(46,36,32,0.5)' },
-          border: { color: '#2e2420' },
-          beginAtZero: false,
-        }
-      }
-    }
-  };
-
-  if (chartInstance) {
-    chartInstance.data  = cfg.data;
-    chartInstance.options = cfg.options;
-    chartInstance.update('active');
-  } else {
-    chartInstance = new Chart(canvas, cfg);
-  }
-}
-
-// ── NOTES ──
-$('btnSaveNotes').addEventListener('click', async () => {
-  const btn  = $('btnSaveNotes');
-  const text = $('notesArea').value.slice(0,NOTES_MAX_LEN);
-  getWeek().notes = text;
-  setBtnLoading(btn, true);
-  sync('syncDotN','syncLabelN','syncing','Salvataggio…');
-  try {
-    await fsSave('data/sessions', { weeks: localData.sessions });
-    sync('syncDotN','syncLabelN','synced','Salvato ✓');
-    toast('Note salvate ✓');
-  } catch {
-    sync('syncDotN','syncLabelN','error','Errore sync');
-    toast('Errore salvataggio');
-  } finally { setBtnLoading(btn, false); }
-});
-</script>
+<script defer src="vendor/chart.umd.min.js"></script>
+<script type="module" src="assets/js/app.js"></script>
 </body>
 </html>

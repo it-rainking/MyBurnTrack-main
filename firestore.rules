@@ -1,0 +1,133 @@
+rules_version = '2';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BurnTrack — regole di sicurezza Firestore
+//
+// Il repository non conteneva regole. Senza un file versionato non c'è modo di
+// sapere se il database in produzione è ancora in modalità test (leggibile e
+// scrivibile da chiunque conosca il project id) e non c'è nulla da rivedere in
+// code review. Queste regole sono la vera barriera d'accesso: la validazione
+// del client può sempre essere aggirata parlando direttamente con l'API REST.
+//
+// Firestore nega tutto ciò che non è esplicitamente permesso, quindi qui non
+// compaiono blocchi `allow …: if false` — sarebbero no-op decorativi (le
+// regole sono in OR fra loro: un deny non revoca un allow).
+//
+// Deploy:  firebase deploy --only firestore:rules
+// Test:    firebase emulators:exec --only firestore "…"
+// ═══════════════════════════════════════════════════════════════════════════
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── IDENTITÀ ──────────────────────────────────────────────────────────
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Il token deve venire da Google. Se in futuro venissero abilitati altri
+    // provider (password, anonimo) non erediterebbero accesso in automatico.
+    function isGoogleSignIn() {
+      return request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function canAccess(userId) {
+      return isOwner(userId) && isGoogleSignIn();
+    }
+
+    // ── HELPER DI VALIDAZIONE ─────────────────────────────────────────────
+
+    function numOrNull(value, minValue, maxValue) {
+      return value == null || (value is number && value >= minValue && value <= maxValue);
+    }
+
+    // ── PESATE ────────────────────────────────────────────────────────────
+    // users/{uid}/data/weights = { list: [ { kg: number, date: string }, … ] }
+
+    function validWeightEntry(entry) {
+      return entry is map
+          && entry.keys().hasOnly(['kg', 'date'])
+          && entry.kg is number && entry.kg >= 50 && entry.kg <= 180
+          && entry.date is string && entry.date.size() <= 40;
+    }
+
+    function validWeights(data) {
+      return data.keys().hasOnly(['list'])
+          && data.list is list
+          && data.list.size() <= 500
+          // Il linguaggio delle regole non può iterare una lista: si validano
+          // gli estremi (la voce appena aggiunta è sempre l'ultima) e si impone
+          // il tetto sulla dimensione. Il resto della lista è già stato
+          // validato dalla scrittura che l'ha inserita.
+          && (data.list.size() == 0 || validWeightEntry(data.list[0]))
+          && (data.list.size() == 0 || validWeightEntry(data.list[data.list.size() - 1]));
+    }
+
+    // ── SESSIONI ──────────────────────────────────────────────────────────
+    // users/{uid}/data/sessions = { weeks: { week_N: { sessions:[3], notes } } }
+
+    function validSession(s) {
+      return s is map
+          && s.keys().hasOnly(['done', 'metri', 'velocita', 'kcal', 'fase'])
+          && s.done is bool
+          && numOrNull(s.metri,    0, 9999)
+          && numOrNull(s.velocita, 0, 20)
+          && numOrNull(s.kcal,     0, 9999)
+          && s.fase is string
+          && (s.fase == '' || s.fase == '1' || s.fase == '2');
+    }
+
+    function validWeek(w) {
+      return w is map
+          && w.keys().hasOnly(['sessions', 'notes'])
+          && w.sessions is list
+          && w.sessions.size() == 3
+          && validSession(w.sessions[0])
+          && validSession(w.sessions[1])
+          && validSession(w.sessions[2])
+          && w.notes is string
+          && w.notes.size() <= 1000;
+    }
+
+    // Una settimana assente è valida; se presente deve rispettare lo schema.
+    function weekOk(weeks, key) {
+      return !(key in weeks) || validWeek(weeks[key]);
+    }
+
+    function validSessions(data) {
+      return data.keys().hasOnly(['weeks'])
+          && data.weeks is map
+          // Solo le 16 settimane del programma: nessuna chiave arbitraria può
+          // gonfiare il documento oltre il limite di 1 MiB.
+          && data.weeks.keys().hasOnly([
+               'week_1',  'week_2',  'week_3',  'week_4',
+               'week_5',  'week_6',  'week_7',  'week_8',
+               'week_9',  'week_10', 'week_11', 'week_12',
+               'week_13', 'week_14', 'week_15', 'week_16'
+             ])
+          && weekOk(data.weeks, 'week_1')  && weekOk(data.weeks, 'week_2')
+          && weekOk(data.weeks, 'week_3')  && weekOk(data.weeks, 'week_4')
+          && weekOk(data.weeks, 'week_5')  && weekOk(data.weeks, 'week_6')
+          && weekOk(data.weeks, 'week_7')  && weekOk(data.weeks, 'week_8')
+          && weekOk(data.weeks, 'week_9')  && weekOk(data.weeks, 'week_10')
+          && weekOk(data.weeks, 'week_11') && weekOk(data.weeks, 'week_12')
+          && weekOk(data.weeks, 'week_13') && weekOk(data.weeks, 'week_14')
+          && weekOk(data.weeks, 'week_15') && weekOk(data.weeks, 'week_16');
+    }
+
+    // ── DOCUMENTI UTENTE ──────────────────────────────────────────────────
+    // Il percorso contiene l'uid: un utente non può nemmeno nominare il
+    // documento di un altro, e comunque `canAccess` lo verifica.
+
+    match /users/{userId}/data/weights {
+      allow read, delete: if canAccess(userId);
+      allow write:        if canAccess(userId) && validWeights(request.resource.data);
+    }
+
+    match /users/{userId}/data/sessions {
+      allow read, delete: if canAccess(userId);
+      allow write:        if canAccess(userId) && validSessions(request.resource.data);
+    }
+  }
+}

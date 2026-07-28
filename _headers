@@ -1,0 +1,25 @@
+# Header di sicurezza per Netlify / Cloudflare Pages.
+#
+# Il tag <meta http-equiv="Content-Security-Policy"> in index.html resta come
+# difesa di riserva, ma alcune direttive esistono solo come header HTTP:
+# `frame-ancestors` viene ignorata nel meta, quindi senza questo file il sito
+# è incorniciabile e quindi esposto al clickjacking sul bottone di login.
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com data:; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://www.googleapis.com; frame-src https://mytrainingtracker-26b00.firebaseapp.com https://accounts.google.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; manifest-src 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Cross-Origin-Resource-Policy: same-origin
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/*
+  Cache-Control: public, max-age=3600
+
+/index.html
+  Cache-Control: no-cache
